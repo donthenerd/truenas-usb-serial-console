@@ -53,7 +53,7 @@ The adapter must show up as `/dev/ttyUSB0` or similar when plugged in.
 
 4. **Download and run the install script:**
    ```bash
-   wget https://raw.githubusercontent.com/YOUR_USERNAME/truenas-usb-serial-console/main/install.sh
+   wget https://raw.githubusercontent.com/donthenerd/truenas-usb-serial-console/main/install.sh
    chmod +x install.sh
    ./install.sh
    ```
@@ -130,7 +130,7 @@ After rebooting, you'll see:
 ## Uninstallation
 
 ```bash
-wget https://raw.githubusercontent.com/YOUR_USERNAME/truenas-usb-serial-console/main/uninstall.sh
+wget https://raw.githubusercontent.com/donthenerd/truenas-usb-serial-console/main/uninstall.sh
 chmod +x uninstall.sh
 ./uninstall.sh
 ```
