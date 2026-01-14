@@ -137,6 +137,125 @@ chmod +x uninstall.sh
 
 This removes all configuration files and disables the serial console.
 
+## Example Deployment: Server-to-Server Console Access
+
+This configuration enables console access from one TrueNAS server (piggy) to another (scooter) using a USB-to-serial adapter and null modem cable.
+
+### Hardware Setup
+
+**scooter** (TrueNAS Scale 25.10.1):
+- USB-to-serial adapter (Prolific, VID: 067b, PID: 23a3, Serial: DQAKb149907)
+- USB end plugged into scooter
+- Serial end connected to null modem cable
+
+**piggy** (TrueNAS Scale ElectricEel-24.10.2.3):
+- Built-in RS-232 serial port (COM1 / `/dev/ttyS0`)
+- Null modem cable connected to piggy's external serial port
+- Acts as the console client to access scooter
+
+### Configuration on scooter (USB Serial Device)
+
+1. Install USB serial console using the install script
+2. Verify device detection:
+   ```bash
+   ls -la /dev/ttyUSB0 /dev/ttyCONSOLE
+   udevadm info --name=/dev/ttyUSB0 --attribute-walk | grep -E "ATTRS{serial}|ATTRS{idVendor}|ATTRS{idProduct}" | head -3
+   ```
+
+3. Verify udev rule exists:
+   ```bash
+   cat /etc/udev/rules.d/99-serial-console.rules
+   ```
+
+   Should contain:
+   ```
+   SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="23a3", ATTRS{serial}=="DQAKb149907", SYMLINK+="ttyCONSOLE"
+   ```
+
+4. Verify service is running:
+   ```bash
+   systemctl status serial-getty@ttyCONSOLE.service
+   ```
+
+5. Test output:
+   ```bash
+   echo "TEST MESSAGE" > /dev/ttyCONSOLE
+   ```
+
+### Configuration on piggy (Serial Client)
+
+1. Create minicom configuration:
+   ```bash
+   mkdir -p /etc/minicom
+   cat > /etc/minicom/minirc.scooter << 'EOF'
+   # Machine-generated file - use "minicom -s" to change parameters.
+   pu port             /dev/ttyS0
+   pu baudrate         115200
+   pu bits             8
+   pu parity           N
+   pu stopbits         1
+   pu rtscts           No
+   pu xonxoff          No
+   EOF
+   ```
+
+2. Set serial port parameters:
+   ```bash
+   stty -F /dev/ttyS0 115200 cs8 -cstopb -parenb -crtscts
+   ```
+
+3. Add convenience alias (optional):
+   ```bash
+   echo 'alias scooter-console="minicom scooter"' >> ~/.bashrc
+   source ~/.bashrc
+   ```
+
+### Connecting to scooter from piggy
+
+```bash
+# SSH to piggy first
+ssh root@piggy
+
+# Connect to scooter's console
+minicom scooter
+# or
+minicom -D /dev/ttyS0 -b 115200
+```
+
+**Exit minicom:** Press `Ctrl-A` then `X`
+
+### Known Issues
+
+**Udev rule may not persist across reboots:**
+
+After rebooting scooter, you may need to recreate the udev rule if `/dev/ttyCONSOLE` doesn't exist:
+
+```bash
+# On scooter, check if symlink exists
+ls -la /dev/ttyCONSOLE
+
+# If missing, recreate udev rule
+cat > /etc/udev/rules.d/99-serial-console.rules << 'EOF'
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ATTRS{idProduct}=="23a3", ATTRS{serial}=="DQAKb149907", SYMLINK+="ttyCONSOLE"
+EOF
+
+# Reload udev rules
+udevadm control --reload-rules
+udevadm trigger --name-match=ttyUSB0
+
+# Restart service
+systemctl restart serial-getty@ttyCONSOLE.service
+```
+
+This may be caused by TrueNAS filesystem changes during boot. A post-init script could be added to ensure the udev rule persists.
+
+### Use Cases
+
+- Emergency console access to scooter when network is down
+- Monitor scooter's boot process and kernel messages from piggy
+- Out-of-band recovery access independent of SSH/network
+- Console access during TrueNAS upgrades or network reconfigurations
+
 ## FAQ
 
 **Q: Does this work with TrueNAS Core?**
@@ -196,6 +315,8 @@ MIT License - see LICENSE file
 Developed for systems without motherboard serial ports that need console access to TrueNAS Scale.
 
 Hardware tested:
-- Prolific PL2303 USB-to-serial adapter
+- Prolific PL2303 USB-to-serial adapter (VID: 067b, PID: 23a3)
 - TrueNAS Scale 25.10.1 (Goldeye)
+- TrueNAS Scale ElectricEel-24.10.2.3
 - Null modem cable connection
+- Server-to-server console access (piggy → scooter)
